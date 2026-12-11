@@ -14,24 +14,39 @@ jobs:
 
       - name: Prepare project
         run: |
-          mkdir -p source
-          unzip -q English_Coach_Android_Project.zip -d source
+          echo "=== Список файлов в корне репозитория ==="
+          ls -la
           
-          # Находим путь к gradlew и сохраняем его в переменную окружения
+          # Ищем любой zip файл в корне (на случай, если имя чуть отличается)
+          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ОШИБКА: ZIP-архив не найден в корне репозитория!"
+            exit 1
+          fi
+          
+          echo "Найден архив: $ZIP_FILE"
+          mkdir -p source
+          unzip -q "$ZIP_FILE" -d source
+          
+          echo "=== Файлы после распаковки (верхний уровень папки source) ==="
+          ls -la source
+          
+          # Ищем gradlew
           GRADLEW_PATH=$(find source -name "gradlew" -type f | head -n 1)
           
           if [ -z "$GRADLEW_PATH" ]; then
-            echo "Ошибка: файл gradlew не найден!"
+            echo "ОШИБКА: файл gradlew не найден внутри архива!"
             exit 1
           fi
           
           PROJECT_DIR=$(dirname "$GRADLEW_PATH")
-          echo "Проект найден в: $PROJECT_DIR"
+          echo "Проект найден в папке: $PROJECT_DIR"
           
-          # Сохраняем путь для следующих шагов
+          # Сохраняем путь в переменную окружения для следующих шагов
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           
-          # Отключаем проверку JVM target в найденной папке проекта
+          # Отключаем проверку JVM target
           echo "kotlin.jvm.target.validation.mode = IGNORE" >> "$PROJECT_DIR/gradle.properties"
 
       - name: Set up Java
@@ -52,7 +67,7 @@ jobs:
 
       - name: Grant execute permission and Build APK
         run: |
-          cd $PROJECT_DIR
+          cd ${{ env.PROJECT_DIR }}
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -60,4 +75,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: English-Coach-APK
+          # Путь к APK теперь динамический, в зависимости от того, где нашелся проект
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
